@@ -81,6 +81,19 @@ input[type=date]{min-height:42px}
 .modal p{margin:0 0 10px;white-space:pre-wrap}
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#333;color:#fff;padding:8px 14px;border-radius:20px;font-size:14px;z-index:30}
 #print{display:none}
+/* PDF作成用（画面外で描画して画像化） */
+#pdfsrc{position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#000;padding:40px 34px;font-size:14px;line-height:1.55}
+#pdfsrc h1{font-size:21px;margin:0 0 4px}
+#pdfsrc .pmeta{font-size:12px;color:#444;margin-bottom:12px}
+#pdfsrc h2{font-size:16px;border-bottom:2px solid #2f6f62;margin:16px 0 6px;padding-bottom:3px}
+#pdfsrc table{width:100%;border-collapse:collapse;font-size:13px}
+#pdfsrc td,#pdfsrc th{border:1px solid #bbb;padding:5px 7px;vertical-align:top;text-align:left}
+#pdfsrc th{background:#eef3f1}
+#pdfsrc tr.ended td{color:#888;background:#f0f0f0}
+#pdfsrc .mk{font-weight:700;color:#c2412d}
+#pdfsrc td.ph img{display:block;max-width:100%;max-height:170px;margin:0 auto 4px;border:1px solid #ccc}
+#pdfsrc .foot{margin-top:14px;font-size:12px;color:#555}
+.busy{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:40;display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px}
 .withph{display:flex;gap:10px;align-items:flex-start}
 .withph .tx{flex:1;min-width:0}
 .phs{display:flex;flex-direction:column;gap:4px;width:30%;max-width:130px;flex-shrink:0}
@@ -181,7 +194,7 @@ input[type=date]{min-height:42px}
     </div>
     <div class="note" id="s-count"></div>
     <button class="btn block" id="s-pdf">PDFにする</button>
-    <div class="note" style="margin-top:6px">印刷画面が開きます。「PDFとして保存」（iPhoneは共有ボタン→「ファイルに保存」）を選んでください。</div>
+    <div class="note" style="margin-top:6px">PDFができると共有の画面が出ます。「ファイルに保存」やLINEなどを選んでください。</div>
     <button class="btn block ghost" id="s-copy">文章でコピー（LINEなどに貼る用）</button>
     <h3>プレビュー</h3>
     <div id="s-preview"></div>
@@ -571,8 +584,46 @@ $("s-pdf").onclick=function(){
   logShare("PDF",list.length);
   var imgs=$("print").querySelectorAll("img");
   Promise.all(Array.prototype.map.call(imgs,function(im){return im.complete?0:new Promise(function(r){im.onload=im.onerror=r;});}))
-    .then(function(){setTimeout(function(){window.print();renderShare();},50);});
+    .then(function(){
+      if(window.html2canvas&&window.jspdf)makePdf($("print").innerHTML,"申し送りまとめ_"+today()+".pdf");
+      else setTimeout(function(){window.print();renderShare();},50);   // PDF部品がないとき（ファイル版など）は印刷画面
+    });
 };
+/* 画面の中でPDFを作る（ネット不要。部品は lib/ に同梱） */
+function makePdf(html,name){
+  var busy=document.createElement("div");busy.className="busy";busy.textContent="PDFを作っています…";document.body.appendChild(busy);
+  var src=document.createElement("div");src.id="pdfsrc";src.innerHTML=html;document.body.appendChild(src);
+  var done=function(){src.remove();busy.remove();renderShare();};
+  var imgs=src.querySelectorAll("img");
+  Promise.all(Array.prototype.map.call(imgs,function(im){return im.complete?0:new Promise(function(r){im.onload=im.onerror=r;});})).then(function(){
+    // 行の途中でページが切れないよう、区切れる位置を集める
+    var top=src.getBoundingClientRect().top,brk=[];
+    src.querySelectorAll(".pmeta,tr:not(:first-child),.foot,table").forEach(function(el){brk.push(el.getBoundingClientRect().bottom-top);});
+    var totalH=src.scrollHeight;
+    return html2canvas(src,{scale:2,backgroundColor:"#ffffff",useCORS:true,logging:false}).then(function(cv){
+      var J=window.jspdf.jsPDF,pdf=new J({unit:"mm",format:"a4",orientation:"portrait"});
+      var W=794,pageH=Math.floor(W*297/210),y=0,first=true,k=cv.width/W;
+      brk.sort(function(a,b){return a-b;});
+      while(y<totalH-2){
+        var lim=y+pageH,end=lim;
+        if(lim<totalH){var c=brk.filter(function(b){return b>y+40&&b<=lim;});if(c.length)end=c[c.length-1];}
+        else end=totalH;
+        var h=Math.ceil(end-y),pc=document.createElement("canvas");pc.width=cv.width;pc.height=Math.ceil(h*k);
+        var g=pc.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,pc.width,pc.height);
+        g.drawImage(cv,0,Math.floor(y*k),cv.width,pc.height,0,0,pc.width,pc.height);
+        if(!first)pdf.addPage();first=false;
+        pdf.addImage(pc.toDataURL("image/jpeg",0.88),"JPEG",0,0,210,h*210/W);
+        y=end;
+      }
+      var blob=pdf.output("blob"),file=null;
+      try{file=new File([blob],name,{type:"application/pdf"});}catch(e){}
+      done();
+      if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
+        navigator.share({files:[file],title:name}).catch(function(e){if(e&&e.name!=="AbortError")download(blob,name);});
+      }else download(blob,name);
+    });
+  }).catch(function(){done();toast("PDFを作れませんでした。もう一度お試しください");});
+}
 $("s-copy").onclick=function(){
   var list=shareItems();if(!list.length){toast("載せる申し送りがありません");return;}
   var msg=$("s-msg").value.trim();
@@ -637,5 +688,7 @@ openIDB().then(idbAll).then(function(){go("list");});
 if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){try{navigator.serviceWorker.register("sw.js");}catch(e){}}
 })();
 </script>
+<script src="lib/html2canvas.min.js"></script>
+<script src="lib/jspdf.umd.min.js"></script>
 </body>
 </html>

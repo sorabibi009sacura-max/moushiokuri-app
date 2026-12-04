@@ -1,7 +1,7 @@
 // 申し送り帳：アプリの画面をこの携帯に保存し、ネットなしで開けるようにする。
 // 申し送りのデータや写真はここでは扱わず、外部へ送ることもない。
-const CACHE = "moushiokuri-v1";
-const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
+const CACHE = "moushiokuri-v2";
+const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./lib/html2canvas.min.js", "./lib/jspdf.umd.min.js"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
