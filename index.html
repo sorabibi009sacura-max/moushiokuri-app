@@ -161,6 +161,8 @@ input[type=date]{min-height:42px}
     <textarea id="e-text" placeholder="例：入浴時、右足の保湿を追加。様子を見て継続。"></textarea>
     <label class="f">緊急度</label>
     <div class="seg" id="e-urg"></div>
+    <label class="f">手順書の更新</label>
+    <div class="seg" id="e-man"></div>
     <label class="f">状態</label>
     <div class="seg" id="e-st"></div>
     <div class="two">
@@ -251,7 +253,7 @@ var CATS=["ケア内容","体調・様子の変化","物品・環境","連絡事
 var URG=["高","中","低"];
 var MAN=["要","要確認","不要"];
 var ST=["継続中","終了"];
-var TABS=[["list","☰","一覧"],["edit","＋","書く"],["share","⇪","共有"],["save","⛁","保存"]];
+var TABS=[["list","☰","一覧"],["edit","＋","書く"],["man","✓","手順書"],["share","⇪","共有"],["save","⛁","保存"]];
 
 var db=load();
 var view="list", editingId=null, listFilter="すべて";
@@ -337,8 +339,9 @@ function privacyHits(t){
 
 /* ---------- ナビ ---------- */
 function renderNav(){
+  var pend=db.items.filter(function(i){return i.man==="要"&&!i.manDone || i.man==="要確認";}).length;
   $("nav").innerHTML=TABS.map(function(t){
-    var b="";
+    var b=(t[0]==="man"&&pend)?'<span class="badge">'+pend+'</span>':"";
     return '<button data-v="'+t[0]+'" class="'+(view===t[0]?"on":"")+'"><span class="ic">'+t[1]+'</span>'+t[2]+b+'</button>';
   }).join("");
 }
@@ -361,18 +364,22 @@ function go(v){
 function itemCard(it){
   var ended=it.st==="終了";
   var u=it.urg==="高"?'<span class="tag hi">緊急 高</span>':it.urg==="中"?'<span class="tag mid">緊急 中</span>':'<span class="tag gray">緊急 低</span>';
-  var m="";
-  var s=ended?'<span class="tag gray">終了 '+jp(it.end)+'</span>':"";
+  var m=it.man==="要"?(it.manDone?'<span class="tag">手順書 反映済</span>':'<span class="tag hi">手順書 更新待ち</span>')
+       :it.man==="要確認"?'<span class="tag mid">手順書 要確認</span>':"";
+  var s=ended?'<span class="tag gray">終了'+(it.end?" "+jp(it.end):"")+'</span>':"";
   var p=periodText(it);
   return '<div class="card item'+(ended?" ended":"")+'" data-id="'+it.id+'">'+
     '<div class="top"><span>No.'+it.no+'</span><span>'+jp(it.date)+'</span><span class="tag">'+esc(it.cat)+'</span>'+u+m+s+'</div>'+
     '<div class="withph"><div class="tx"><div class="body">'+esc(it.text)+'</div>'+
-    (p?'<div class="meta">'+p+'</div>':"")+'</div>'+phHtml(it)+'</div>'+
-    '<div class="acts"><span class="note">手順書に反映</span>'+
-      '<div class="seg mini"><button type="button" data-act="ref1" class="'+(it.manDone?"on":"")+'">した</button><button type="button" data-act="ref0" class="'+(it.manDone?"":"on")+'">してない</button></div>'+
-      (ended?'<button type="button" class="btn small ghost" data-act="reopen">終了を取り消す</button>'
-            :'<button type="button" class="btn small" data-act="end">終了にする</button>')+
-    '</div></div>';
+    (p?'<div class="meta">'+p+'</div>':"")+'</div>'+phHtml(it)+'</div>'+acts(it)+'</div>';
+}
+/* 手順書の更新が必要なものだけ「反映した/してない」、期間があるものだけ「終了」ボタン */
+function acts(it){
+  var ended=it.st==="終了",h="";
+  if(it.man==="要")h+='<span class="note">手順書に反映</span><div class="seg mini"><button type="button" data-act="ref1" class="'+(it.manDone?"on":"")+'">した</button><button type="button" data-act="ref0" class="'+(it.manDone?"":"on")+'">してない</button></div>';
+  if(it.start)h+=ended?'<button type="button" class="btn small ghost" data-act="reopen">終了を取り消す</button>'
+                      :'<button type="button" class="btn small" data-act="end">終了にする</button>';
+  return h?'<div class="acts">'+h+'</div>':"";
 }
 function sorted(list){
   return list.slice().sort(function(a,b){
@@ -383,13 +390,15 @@ function sorted(list){
 }
 function renderList(){
   $("since").value=db.since||"";
-  var fs=["すべて","継続中","緊急 高","未反映","終了"];
+  var fs=["すべて","継続中","緊急 高","手順書","体調・様子","物品・環境","終了"];
   $("listChips").innerHTML=fs.map(function(f){return '<button class="chip'+(f===listFilter?" on":"")+'" data-f="'+f+'">'+f+'</button>';}).join("");
   var list=db.items.filter(function(i){
     if(db.since && i.date<db.since && !(i.st!=="終了" && (i.end||"")>=db.since))return false;
     if(listFilter==="継続中")return i.st!=="終了";
     if(listFilter==="緊急 高")return i.urg==="高"&&i.st!=="終了";
-    if(listFilter==="未反映")return !i.manDone&&i.st!=="終了";
+    if(listFilter==="手順書")return i.man!=="不要";
+    if(listFilter==="体調・様子")return i.cat==="体調・様子の変化";
+    if(listFilter==="物品・環境")return i.cat==="物品・環境";
     if(listFilter==="終了")return i.st==="終了";
     return true;
   });
@@ -416,7 +425,7 @@ $("listBox").addEventListener("click",function(e){
   if(a==="ref0"){it.manDone=false;it.manDoneDate="";}
   if(a==="end"){it.st="終了";it.end=today();if(it.start&&it.end<it.start)it.end=it.start;toast("終了にしました（"+jp(it.end)+"）");}
   if(a==="reopen"){it.st="継続中";it.end="";}
-  it.updated=new Date().toISOString();persist();renderList();
+  it.updated=new Date().toISOString();persist();renderList();renderNav();
 });
 
 /* ---------- 入力 ---------- */
@@ -424,8 +433,8 @@ $("e-cat").innerHTML=CATS.map(function(c){return "<option>"+c+"</option>";}).joi
 function seg(id,vals,key){
   $(id).innerHTML=vals.map(function(v){return '<button type="button" data-v="'+v+'" class="'+(form[key]===v?"on":"")+'">'+v+'</button>';}).join("");
 }
-function renderSegs(){seg("e-urg",URG,"urg");seg("e-st",ST,"st");}
-[["e-urg","urg"],["e-st","st"]].forEach(function(p){
+function renderSegs(){seg("e-urg",URG,"urg");seg("e-man",MAN,"man");seg("e-st",ST,"st");}
+[["e-urg","urg"],["e-man","man"],["e-st","st"]].forEach(function(p){
   $(p[0]).addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;form[p[1]]=b.dataset.v;
     if(p[1]==="st"&&b.dataset.v==="終了"&&!$("e-end").value&&$("e-start").value)$("e-end").value=today();
     renderSegs();updPeriod();});
@@ -547,6 +556,8 @@ function grouped(list){
 }
 function marks(i){
   var m=[];if(i.urg==="高"&&i.st!=="終了")m.push("★重要");
+  if(i.man==="要"&&!i.manDone)m.push("手順書更新待ち");
+  if(i.man==="要確認")m.push("要確認");
   if(i.st==="終了")m.push("終了");return m;
 }
 function renderShare(){
