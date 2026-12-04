@@ -89,7 +89,9 @@ input[type=date]{min-height:42px}
 #pdfsrc table{width:100%;border-collapse:collapse;font-size:13px}
 #pdfsrc td,#pdfsrc th{border:1px solid #bbb;padding:5px 7px;vertical-align:top;text-align:left}
 #pdfsrc th{background:#eef3f1}
+#pdfsrc tr.body td{background:#fff3b0}
 #pdfsrc tr.ended td{color:#888;background:#f0f0f0}
+#pdfsrc .lg{display:inline-block;width:12px;height:12px;border:1px solid #bbb;vertical-align:-1px;margin:0 3px 0 10px}
 #pdfsrc .mk{font-weight:700;color:#c2412d}
 #pdfsrc td.ph img{display:block;max-width:100%;max-height:170px;margin:0 auto 4px;border:1px solid #ccc}
 #pdfsrc .foot{margin-top:14px;font-size:12px;color:#555}
@@ -118,7 +120,9 @@ input[type=date]{min-height:42px}
   #print td,#print th{border:1px solid #bbb;padding:1.5mm 2mm;vertical-align:top;text-align:left}
   #print th{background:#eef3f1;font-weight:700}
   #print tr{break-inside:avoid}
+  #print tr.body td{background:#fff3b0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #print tr.ended td{color:#888;background:#f0f0f0}
+  #print .lg{display:inline-block;width:3mm;height:3mm;border:1px solid #bbb;margin:0 1mm 0 3mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #print .mk{font-weight:700;color:#c2412d}
   #print td.ph img{display:block;max-width:100%;max-height:45mm;margin:0 auto 1mm;border:1px solid #ccc}
   #print .foot{margin-top:5mm;font-size:9pt;color:#555}
@@ -573,13 +577,15 @@ $("s-pdf").onclick=function(){
   $("print").innerHTML='<h1>申し送りまとめ（スタッフ共有用）</h1>'+
     '<div class="pmeta">対象 '+jpY($("s-from").value)+' 〜 '+jpY($("s-to").value)+'　作成 '+jpY(today())+'　'+list.length+'件'+(pend?'　手順書更新待ち '+pend+'件':"")+'</div>'+
     (msg?'<div style="margin-bottom:3mm"><b>'+esc(msg)+'</b></div>':"")+
+    '<div class="pmeta"><span class="lg" style="background:#fff3b0;margin-left:0"></span>ご本人の体調・様子<span class="lg" style="background:#fff"></span>ケア・環境・連絡など<span class="lg" style="background:#f0f0f0"></span>終了</div>'+
+    '<table><tr><th style="width:9%">記録日</th><th style="width:13%">分類</th><th>内容</th>'+(anyPh?'<th style="width:24%">参考写真</th>':"")+'<th style="width:17%">印・期間</th></tr>'+
     g.map(function(x){
-      return '<h2>'+esc(x[0])+'</h2><table><tr><th style="width:14%">記録日</th><th>内容</th>'+(anyPh?'<th style="width:26%">参考写真</th>':"")+'<th style="width:20%">印・期間</th></tr>'+
-        x[1].map(function(i){var m=marks(i);
-          return '<tr class="'+(i.st==="終了"?"ended":"")+'"><td>'+jp(i.date)+'</td><td style="white-space:pre-wrap">'+esc(i.text)+'</td>'+(anyPh?'<td class="ph">'+(i.photos||[]).filter(function(k){return PH[k];}).map(function(k){return '<img src="'+PH[k]+'">';}).join("")+'</td>':"")+'<td>'+
+      return x[1].map(function(i){var m=marks(i);
+          var cls=i.st==="終了"?"ended":(i.cat==="体調・様子の変化"?"body":"");
+          return '<tr class="'+cls+'"><td>'+jp(i.date)+'</td><td>'+esc(i.cat)+'</td><td style="white-space:pre-wrap">'+esc(i.text)+'</td>'+(anyPh?'<td class="ph">'+(i.photos||[]).filter(function(k){return PH[k];}).map(function(k){return '<img src="'+PH[k]+'">';}).join("")+'</td>':"")+'<td>'+
             (m.length?'<span class="mk">'+m.join("<br>")+'</span>':"")+(periodText(i)?'<div>'+periodText(i)+'</div>':"")+'</td></tr>';
-        }).join("")+'</table>';
-    }).join("")+
+        }).join("");
+    }).join("")+'</table>'+
     '<div class="foot">★重要＝必ず確認／手順書更新待ち＝手順書がまだ直っていません。迷ったら管理者に確認してください。</div>';
   logShare("PDF",list.length);
   var imgs=$("print").querySelectorAll("img");
