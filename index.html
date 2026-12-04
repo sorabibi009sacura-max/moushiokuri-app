@@ -253,7 +253,7 @@ var CATS=["ケア内容","体調・様子の変化","物品・環境","連絡事
 var URG=["高","中","低"];
 var MAN=["要","要確認","不要"];
 var ST=["継続中","終了"];
-var TABS=[["list","☰","一覧"],["edit","＋","書く"],["man","✓","手順書"],["share","⇪","共有"],["save","⛁","保存"]];
+var TABS=[["list","☰","一覧"],["edit","＋","書く"],["share","⇪","共有"],["save","⛁","保存"]];
 
 var db=load();
 var view="list", editingId=null, listFilter="すべて";
@@ -390,12 +390,11 @@ function sorted(list){
 }
 function renderList(){
   $("since").value=db.since||"";
-  var fs=["すべて","継続中","緊急 高","手順書","体調・様子","物品・環境","終了"];
+  var fs=["すべて","ケア内容","体調・様子","物品・環境","連絡事項","その他","手順書","終了"];
   $("listChips").innerHTML=fs.map(function(f){return '<button class="chip'+(f===listFilter?" on":"")+'" data-f="'+f+'">'+f+'</button>';}).join("");
   var list=db.items.filter(function(i){
     if(db.since && i.date<db.since && !(i.st!=="終了" && (i.end||"")>=db.since))return false;
-    if(listFilter==="継続中")return i.st!=="終了";
-    if(listFilter==="緊急 高")return i.urg==="高"&&i.st!=="終了";
+    if(listFilter==="ケア内容"||listFilter==="連絡事項"||listFilter==="その他")return i.cat===listFilter;
     if(listFilter==="手順書")return i.man!=="不要";
     if(listFilter==="体調・様子")return i.cat==="体調・様子の変化";
     if(listFilter==="物品・環境")return i.cat==="物品・環境";
